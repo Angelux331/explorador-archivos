@@ -23,6 +23,7 @@ import {
   StarOff20Regular,
   TabDesktopNewPage20Regular,
   Wallpaper20Regular,
+  WindowConsole20Regular,
 } from "@fluentui/react-icons";
 import { open as pickPath } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
@@ -487,6 +488,18 @@ function Explorer() {
     api.setWallpaper(entry.path).then(() => notify("Fondo de escritorio cambiado."), fail);
   };
 
+  const openTerminal = (path: string) => {
+    api.openTerminal(path).catch(fail);
+  };
+
+  /** «Abrir en Terminal» para una carpeta real (no dentro de un comprimido). */
+  const terminalEntry = (path: string): MenuEntry => ({
+    kind: "item",
+    label: "Abrir en Terminal",
+    icon: <WindowConsole20Regular />,
+    onSelect: () => openTerminal(path),
+  });
+
   const rotate = (paths: string[], clockwise: boolean) => {
     api.rotateImages(paths, clockwise).then(() => {
       setPendingSelect(paths);
@@ -681,6 +694,7 @@ function Explorer() {
               },
             ]
           : []),
+        ...(entry.isDir && !many && !readOnly ? [terminalEntry(entry.path)] : []),
         ...(archiveFile
           ? [
               { kind: "item" as const, label: "Extraer todo", icon: <FolderZip20Regular />, onSelect: () => void fileOps.extractAll(entry.path) },
@@ -767,6 +781,7 @@ function Explorer() {
             },
           ]
         : []),
+      ...(entry.isDir && !many && !readOnly ? [terminalEntry(entry.path)] : []),
       ...(archiveFile
         ? [{ kind: "item" as const, label: "Extraer todo", icon: <FolderZip20Regular />, onSelect: () => void fileOps.extractAll(entry.path) }]
         : []),
@@ -856,6 +871,7 @@ function Explorer() {
         { kind: "item", label: "Nueva carpeta", icon: <FolderAdd20Regular />, shortcut: "Ctrl+Mayús+N", ...locked, onSelect: actions.newFolder },
         { kind: "item", label: "Nuevo documento de texto", icon: <DocumentAdd20Regular />, ...locked, onSelect: actions.newTextFile },
         { kind: "separator" },
+        ...(folderPath && !readOnly ? [terminalEntry(folderPath)] : []),
         { kind: "item", label: "Copiar como ruta", onSelect: () => copyPaths(EMPTY_SELECTION) },
         { kind: "item", label: "Propiedades", icon: <Info20Regular />, shortcut: "Alt+Entrar", onSelect: () => showProperties(EMPTY_SELECTION) },
       ],

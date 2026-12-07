@@ -88,6 +88,8 @@ export const api = {
   clearFileClipboardIf: (paths: string[]) => call<void>("clear_file_clipboard_if", { paths }),
   shareItems: (target: string, paths: string[]) => call<void>("share_items", { target, paths }),
   setWallpaper: (path: string) => call<void>("set_wallpaper", { path }),
+  /** Abre la terminal del sistema en esa carpeta (Windows Terminal/PowerShell/cmd o la de Linux). */
+  openTerminal: (path: string) => call<void>("open_terminal", { path }),
   rotateImages: (paths: string[], clockwise: boolean) => call<void>("rotate_images", { paths, clockwise }),
   itemProperties: (paths: string[]) => call<Properties>("item_properties", { paths }),
   /** Windows: su ventana de Propiedades (General, Seguridad, Detalles…). */

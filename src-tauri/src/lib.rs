@@ -11,6 +11,7 @@ mod places;
 mod props;
 mod sniff;
 mod system;
+mod terminal;
 mod thumbs;
 mod pe_icon;
 mod transfer;
@@ -122,6 +123,7 @@ pub fn run() {
             commands::set_default_app,
             commands::compress_with_app,
             commands::open_with_program,
+            commands::open_terminal,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar el explorador");

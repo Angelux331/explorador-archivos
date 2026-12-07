@@ -396,6 +396,12 @@ pub async fn set_wallpaper(path: String) -> Result<(), AppError> {
     blocking(move || system::set_wallpaper(Path::new(&path))).await
 }
 
+/// «Abrir en Terminal»: la terminal del sistema, ya situada en esa carpeta.
+#[tauri::command]
+pub async fn open_terminal(path: String) -> Result<(), AppError> {
+    blocking(move || crate::terminal::open_terminal(Path::new(&path))).await
+}
+
 #[tauri::command]
 pub async fn rotate_images(paths: Vec<String>, clockwise: bool) -> Result<(), AppError> {
     blocking(move || images::rotate(&paths, clockwise)).await

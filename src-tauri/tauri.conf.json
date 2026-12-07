@@ -1,0 +1,59 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Explorador de archivos",
+  "version": "0.1.0",
+  "identifier": "com.explorador.archivos",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Explorador de archivos",
+        "width": 1200,
+        "height": 760,
+        "minWidth": 520,
+        "minHeight": 360,
+        "decorations": false,
+        "center": true,
+        "transparent": true,
+        "visible": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' ipc: http://ipc.localhost; img-src 'self' data: asset: http://asset.localhost; style-src 'self' 'unsafe-inline'",
+      "devCsp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$APPCACHE/thumbnails/**",
+          "$CACHE/thumbnails/**",
+          "/usr/share/icons/**",
+          "/usr/share/pixmaps/**",
+          "/usr/local/share/icons/**",
+          "$HOME/.local/share/icons/**",
+          "$HOME/.icons/**",
+          "/var/lib/flatpak/exports/share/icons/**",
+          "$HOME/.local/share/flatpak/exports/share/icons/**",
+          "/var/lib/snapd/desktop/icons/**",
+          "/snap/*/*/**"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

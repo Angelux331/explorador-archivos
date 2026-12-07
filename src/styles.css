@@ -1,0 +1,2244 @@
+/* ==========================================================================
+   Tokens: Boreal, the visual language of Respiro (graphite console with polar
+   light). Panels separated by 1 px seams, colour only where it means
+   something: green = the signal (selection, progress, active tab), cyan =
+   focus, pink = destructive. Light and dark come from data-theme on <html>,
+   set by lib/appearance.ts (system, light or dark); the accent can follow the
+   system (Windows or Linux) or be custom, and is written over these defaults.
+   ========================================================================== */
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("./assets/fonts/JetBrainsMono-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("./assets/fonts/JetBrainsMono-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+
+:root {
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Ubuntu, Cantarell, "Noto Sans",
+    sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+  --font-size: 13px;
+
+  --mica: #f0f2f5;
+  --layer: #f6f7f9;
+  --surface: #ffffff;
+  --flyout: #ffffff;
+
+  --text-primary: #1f2328;
+  --text-secondary: #59636e;
+  --text-tertiary: #68717c;
+  --text-disabled: #a3aab3;
+
+  --stroke-subtle: #e8ebef;
+  --stroke: #e1e4e8;
+  --control-stroke: #e1e4e8;
+  --control-stroke-bottom: #c9ced6;
+  --control-fill: #ffffff;
+
+  --fill-hover: rgba(31, 35, 40, 0.05);
+  --fill-pressed: rgba(31, 35, 40, 0.08);
+
+  /* The light: Boreal green by default, replaced by the system or custom accent. */
+  --signal: #10b981;
+  --signal-strong: #0b8a60;
+  --next: #0284c7;
+
+  --selection: color-mix(in srgb, var(--signal) 15%, var(--surface));
+  --selection-hover: color-mix(in srgb, var(--signal) 22%, var(--surface));
+  --row-hover: #f2f4f6;
+
+  --accent: var(--signal-strong);
+  /* In the light theme the primary button is ink, so colour keeps meaning "the signal". */
+  --accent-fill: #1f2328;
+  --accent-on: #ffffff;
+  --accent-meter: var(--signal);
+  --critical: #d1185a;
+  --focus-ring: var(--next);
+  --window-stroke: rgba(31, 35, 40, 0.16);
+
+  --tab-height: 40px;
+  --bar-height: 48px;
+  --status-height: 26px;
+  --sidebar-width: 216px;
+  --row-height: 28px;
+
+  --radius-control: 5px;
+  --radius-surface: 8px;
+  --shadow-flyout: 0 8px 18px rgba(0, 0, 0, 0.14), 0 0 1px rgba(0, 0, 0, 0.22);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --mica: #0a0b0e;
+  --layer: #0d0f12;
+  --surface: #121418;
+  --flyout: #16191e;
+
+  --text-primary: #e6e8eb;
+  --text-secondary: #9ba1aa;
+  --text-tertiary: #858c97;
+  --text-disabled: #5c636d;
+
+  --stroke-subtle: #1c2026;
+  --stroke: #262a31;
+  --control-stroke: #2a2f37;
+  --control-stroke-bottom: #383d46;
+  --control-fill: #181b20;
+
+  --fill-hover: rgba(230, 232, 235, 0.06);
+  --fill-pressed: rgba(230, 232, 235, 0.04);
+
+  --signal: #3df5b0;
+  --signal-strong: #3df5b0;
+  --next: #38c8ff;
+
+  --selection: color-mix(in srgb, var(--signal) 14%, var(--surface));
+  --selection-hover: color-mix(in srgb, var(--signal) 20%, var(--surface));
+  --row-hover: #171a1f;
+
+  --accent: var(--signal);
+  --accent-fill: var(--signal);
+  --accent-on: #03140d;
+  --accent-meter: var(--signal);
+  --critical: #ff5c8a;
+  --focus-ring: var(--next);
+  --window-stroke: rgba(255, 255, 255, 0.08);
+
+  --shadow-flyout: 0 8px 18px rgba(0, 0, 0, 0.5), 0 0 1px rgba(0, 0, 0, 0.7);
+
+  color-scheme: dark;
+}
+
+/* ==========================================================================
+   Base
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--font-size);
+  line-height: 1.4;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  /* Una app de escritorio no selecciona texto de la interfaz al arrastrar. */
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: default;
+}
+
+input {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--radius-control);
+}
+
+[aria-disabled="true"],
+:disabled {
+  color: var(--text-disabled);
+}
+
+.glyph,
+.file-icon {
+  flex: none;
+}
+
+.glyph {
+  display: inline-flex;
+  font-size: 16px;
+  color: var(--text-secondary);
+}
+
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-tertiary) 55%, transparent);
+  border: 4px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--text-secondary);
+  border-width: 3px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ==========================================================================
+   Estructura de la ventana
+   ========================================================================== */
+
+.app {
+  overflow: hidden;
+  background: var(--mica);
+  border-radius: var(--radius-surface);
+  border: 1px solid var(--window-stroke);
+  display: grid;
+  grid-template-rows: var(--tab-height) auto minmax(0, 1fr) var(--status-height);
+  height: 100%;
+}
+
+/* Maximizada, la ventana ocupa la pantalla: sin esquinas ni borde. */
+:root[data-maximized="true"] .app {
+  border-radius: 0;
+  border: 0;
+}
+
+.toolbar-layer {
+  background: var(--layer);
+  border-bottom: 1px solid var(--stroke-subtle);
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  min-height: 0;
+  background: var(--surface);
+}
+
+.content {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+
+/* Botón cuadrado de icono (navegación, nueva pestaña, vistas). */
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 32px;
+  border-radius: var(--radius-control);
+  color: var(--text-primary);
+  font-size: 16px;
+  flex: none;
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--fill-hover);
+}
+
+.icon-button:active:not(:disabled) {
+  background: var(--fill-pressed);
+}
+
+.icon-button:disabled {
+  color: var(--text-disabled);
+}
+
+.icon-button--small {
+  width: 28px;
+  height: 22px;
+  font-size: 14px;
+}
+
+.icon-button.is-pressed {
+  background: var(--fill-pressed);
+  color: var(--accent);
+}
+
+.button {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--radius-control);
+  background: var(--control-fill);
+  border: 1px solid var(--control-stroke);
+  border-bottom-color: var(--control-stroke-bottom);
+}
+
+.button:hover {
+  background: var(--layer);
+}
+
+.button--primary {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--accent-on);
+}
+
+.button--primary:hover {
+  background: color-mix(in srgb, var(--accent-fill) 90%, var(--surface));
+}
+
+.button--danger {
+  color: var(--critical);
+}
+
+/* ==========================================================================
+   Barra de título y pestañas
+   ========================================================================== */
+
+.titlebar {
+  display: flex;
+  align-items: stretch;
+  height: var(--tab-height);
+  min-width: 0;
+}
+
+.tabstrip {
+  display: flex;
+  align-items: flex-end;
+  flex: 1;
+  min-width: 0;
+  padding-left: 8px;
+  gap: 2px;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  min-width: 72px;
+  max-width: 240px;
+  flex: 0 1 240px;
+  padding: 0 6px 0 12px;
+  border-radius: var(--radius-surface) var(--radius-surface) 0 0;
+  color: var(--text-secondary);
+  transition: background-color 120ms ease;
+}
+
+.tab:hover:not(.tab--active) {
+  background: var(--fill-hover);
+}
+
+.tab--active {
+  background: var(--layer);
+  color: var(--text-primary);
+  box-shadow: 0 0 0 1px var(--stroke-subtle);
+  clip-path: inset(-1px -1px 0 -1px);
+}
+
+/* Separador vertical entre pestañas inactivas, como en Windows 11. */
+.tab:not(.tab--active) + .tab:not(.tab--active)::before {
+  content: "";
+  position: absolute;
+  left: -2px;
+  top: 9px;
+  bottom: 9px;
+  width: 1px;
+  background: var(--stroke);
+}
+
+.tab-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tab-close {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  border-radius: var(--radius-control);
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.tab-close:hover {
+  background: var(--fill-hover);
+  color: var(--text-primary);
+}
+
+.tab-new {
+  align-self: center;
+  margin-top: 6px;
+  width: 32px;
+  height: 28px;
+}
+
+.titlebar-drag {
+  flex: 1;
+  align-self: stretch;
+  min-width: 48px;
+}
+
+.window-controls {
+  display: flex;
+  flex: none;
+}
+
+.window-control {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 100%;
+  color: var(--text-primary);
+  transition: background-color 80ms ease;
+}
+
+.window-control:hover {
+  background: var(--fill-hover);
+}
+
+.window-control--close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+.window-control--close:active {
+  background: #c83c31;
+}
+
+/* ==========================================================================
+   Barra de navegación
+   ========================================================================== */
+
+.navbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--bar-height);
+  padding: 0 8px;
+}
+
+.address,
+.searchbox {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  border-radius: var(--radius-control);
+  background: var(--control-fill);
+  border: 1px solid var(--control-stroke);
+}
+
+.address {
+  flex: 1;
+  min-width: 0;
+  margin-left: 4px;
+  padding: 0 4px 0 10px;
+  gap: 2px;
+}
+
+.address:hover {
+  border-color: var(--control-stroke-bottom);
+}
+
+.address--editing {
+  padding: 0;
+  border-bottom: 2px solid var(--accent);
+}
+
+.address-input {
+  width: 100%;
+  height: 100%;
+  padding: 0 10px;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.address-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+/* Si la ruta no cabe se recorta por la izquierda: la carpeta actual siempre queda visible. */
+.address-crumbs {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+.address-crumbs-inner {
+  display: flex;
+  align-items: center;
+  margin-right: auto;
+  flex: none;
+}
+
+.crumb {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.crumb-separator {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin: 0 2px;
+}
+
+.crumb-button {
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--radius-control);
+}
+
+.crumb-button:hover {
+  background: var(--fill-hover);
+}
+
+.crumb-button:active {
+  background: var(--fill-pressed);
+}
+
+.searchbox {
+  position: relative;
+  width: clamp(160px, 24vw, 300px);
+  flex: none;
+  margin-left: 4px;
+}
+
+.searchbox input {
+  width: 100%;
+  height: 100%;
+  padding: 0 32px 0 12px;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.searchbox input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.searchbox input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.searchbox:focus-within {
+  border-bottom: 2px solid var(--accent);
+}
+
+.searchbox--disabled {
+  opacity: 0.6;
+}
+
+.searchbox-icon,
+.searchbox-clear {
+  position: absolute;
+  right: 8px;
+  color: var(--text-secondary);
+}
+
+.searchbox-clear {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  right: 5px;
+  border-radius: var(--radius-control);
+}
+
+.searchbox-clear:hover {
+  background: var(--fill-hover);
+}
+
+/* ==========================================================================
+   Barra de comandos
+   ========================================================================== */
+
+.commandbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--bar-height);
+  padding: 0 8px;
+  overflow: hidden;
+}
+
+.command {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  font-size: 16px;
+  flex: none;
+}
+
+.command--icon {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+}
+
+.command-label {
+  font-size: var(--font-size);
+}
+
+.command-chevron {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.command:hover:not([aria-disabled="true"]) {
+  background: var(--fill-hover);
+}
+
+.command:active:not([aria-disabled="true"]) {
+  background: var(--fill-pressed);
+}
+
+.command[aria-disabled="true"] .command-chevron {
+  color: var(--text-disabled);
+}
+
+.commandbar-separator {
+  width: 1px;
+  height: 24px;
+  margin: 0 6px;
+  background: var(--stroke);
+  flex: none;
+}
+
+.commandbar-spacer {
+  flex: 1;
+}
+
+/* ==========================================================================
+   Panel lateral
+   ========================================================================== */
+
+.sidebar {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px 6px 12px;
+  border-right: 1px solid var(--stroke-subtle);
+}
+
+.sidebar-group + .sidebar-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--stroke-subtle);
+}
+
+.sidebar-row {
+  position: relative;
+}
+
+.sidebar-expander {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 22px;
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+}
+
+.sidebar-expander:hover {
+  background: var(--fill-hover);
+}
+
+.sidebar-chevron {
+  transition: transform 150ms var(--ease-out);
+}
+
+.sidebar-chevron.is-open {
+  transform: rotate(90deg);
+}
+
+.sidebar-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 30px;
+  padding-right: 8px;
+  border-radius: var(--radius-control);
+  text-align: left;
+}
+
+.sidebar-item:hover:not([aria-disabled="true"]) {
+  background: var(--fill-hover);
+}
+
+.sidebar-item--active {
+  background: var(--fill-pressed);
+}
+
+/* Indicador de acento de la ubicación actual. */
+.sidebar-item--active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.sidebar-icon {
+  display: inline-flex;
+  font-size: 18px;
+  color: var(--text-secondary);
+  flex: none;
+}
+
+.sidebar-item[aria-disabled="true"] .sidebar-icon {
+  color: var(--text-disabled);
+}
+
+.sidebar-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   Contenido: estados comunes
+   ========================================================================== */
+
+/* Barra de progreso indeterminada; espera un instante para no parpadear en cargas rápidas. */
+.progress {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  overflow: hidden;
+  z-index: 2;
+  opacity: 0;
+  animation: fade-in 1ms linear 180ms forwards;
+}
+
+.progress::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 30%;
+  background: var(--accent);
+  border-radius: 2px;
+  animation: progress-slide 1.1s ease-in-out infinite;
+}
+
+@keyframes fade-in {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+.content-message {
+  margin: auto;
+  max-width: 440px;
+  padding: 24px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.content-message-icon {
+  font-size: 32px;
+  color: var(--critical);
+}
+
+.folder-empty {
+  position: absolute;
+  inset: 64px 0 auto;
+  text-align: center;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   Vista de carpeta: Detalles
+   ========================================================================== */
+
+.folder {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: appear 120ms var(--ease-out);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.folder--details {
+  --columns: minmax(200px, 1fr) 156px 180px 96px;
+}
+
+.details-header {
+  display: grid;
+  grid-template-columns: var(--columns);
+  height: 32px;
+  padding: 0 12px;
+  flex: none;
+}
+
+.details-column {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  color: var(--text-secondary);
+  text-align: left;
+  border-radius: var(--radius-control);
+  position: relative;
+}
+
+.details-column:hover {
+  background: var(--fill-hover);
+}
+
+.details-column + .details-column::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: var(--stroke);
+}
+
+.details-column--size {
+  justify-content: flex-end;
+}
+
+.details-column.is-active {
+  color: var(--text-primary);
+}
+
+.details-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 12px 12px;
+}
+
+.row,
+.tile,
+.place-tile,
+.drive-tile,
+.sidebar-item,
+.command,
+.icon-button,
+.crumb-button,
+.menu-item {
+  transition: background-color 100ms ease;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--columns);
+  align-items: center;
+  height: var(--row-height);
+  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--row-height);
+}
+
+.row:hover {
+  background: var(--row-hover);
+}
+
+.row.is-selected,
+.tile.is-selected {
+  background: var(--selection);
+}
+
+.row.is-selected:hover,
+.tile.is-selected:hover {
+  background: var(--selection-hover);
+}
+
+.details-body:focus-visible,
+.icons:focus-visible {
+  outline: none;
+}
+
+:root[data-input="keyboard"] .details-body:focus .row.is-focused,
+:root[data-input="keyboard"] .icons:focus .tile.is-focused {
+  border-color: var(--focus-ring);
+}
+
+.is-hidden .file-icon,
+.is-hidden .cell-text,
+.is-hidden .tile-name {
+  opacity: 0.55;
+}
+
+.cell {
+  min-width: 0;
+  padding: 0 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+}
+
+.cell--name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+}
+
+.cell-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cell--size {
+  text-align: right;
+}
+
+/* Boreal: every figure in the monospaced console face, so columns line up. */
+.cell--size,
+.cell--modified,
+.drive-sub,
+.statusbar-info {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Con poco ancho las columnas secundarias se ocultan, como en el Explorador. */
+@container (max-width: 640px) {
+  .folder--details {
+    --columns: minmax(160px, 1fr) 150px 88px;
+  }
+  .details-column--type,
+  .cell--type {
+    display: none;
+  }
+}
+
+@container (max-width: 440px) {
+  .folder--details {
+    --columns: minmax(140px, 1fr) 84px;
+  }
+  .details-column--modified,
+  .cell--modified {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   Vista de carpeta: Iconos medianos
+   ========================================================================== */
+
+.icons {
+  --tile-width: 104px;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--tile-width));
+  grid-auto-rows: max-content;
+  align-content: start;
+  /* Aire entre elementos, como el Explorador: cada nombre se lee con su imagen
+     y no se junta con el de al lado ni con la fila de abajo. */
+  gap: 10px 14px;
+  padding: 12px;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px 6px;
+  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  text-align: center;
+}
+
+.tile:hover {
+  background: var(--row-hover);
+}
+
+.tile-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
+.tile.has-full-name {
+  z-index: 2;
+}
+
+/* Nombre completo del mosaico enfocado. Ocupa el mismo sitio que el nombre
+   recortado y crece hacia abajo, por encima de la fila siguiente, sin mover
+   la cuadrícula. */
+.tile-name-full {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  top: calc(8px + var(--icon-size) + 4px);
+  padding: 0 6px 5px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-align: center;
+  background: inherit;
+  border: 1px solid;
+  border-top: 0;
+  border-color: inherit;
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
+  pointer-events: none;
+  animation: name-unroll 160ms var(--ease-out);
+}
+
+/* Empieza mostrando exactamente las dos líneas del nombre recortado. */
+@keyframes name-unroll {
+  from {
+    clip-path: inset(0 0 calc(100% - 2.6em - 6px) 0);
+  }
+}
+
+/* Cada icono o miniatura tiene su propio hueco cuadrado del tamaño de la vista.
+   Las pistas de la rejilla son fijas: sin ellas una miniatura de 256 px
+   ensancharía el hueco y se montaría sobre el nombre y los vecinos. */
+.item-icon {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  flex: none;
+}
+
+.item-icon > * {
+  grid-area: 1 / 1;
+}
+
+.item-icon-fallback {
+  display: grid;
+  transition: opacity 180ms var(--ease-out);
+}
+
+.item-icon-fallback.is-leaving {
+  opacity: 0;
+}
+
+/* Las miniaturas conservan su proporción dentro del hueco del icono, con un borde fino como en el Explorador. */
+.thumb {
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  opacity: 0;
+  transition: opacity 180ms var(--ease-out);
+  object-fit: contain;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--stroke), 0 1px 3px rgba(0, 0, 0, 0.12);
+  background: var(--surface);
+}
+
+.thumb.is-loaded {
+  opacity: 1;
+}
+
+/* Las fotos apaisadas se apoyan en el borde de abajo del hueco, justo encima
+   de su nombre (como en el Explorador): así cada imagen va con su nombre y no
+   parece de la fila de arriba. Los iconos de programas siguen centrados. */
+.item-icon > .thumb:not(.thumb--icon) {
+  align-self: end;
+}
+
+/* Lo que asoma por una carpeta (vista previa al estilo de Windows 11): aparece
+   con un fundido y una leve subida cuando llegan las miniaturas. */
+.folder-contents {
+  animation: folder-contents-in 220ms var(--ease-out);
+}
+
+.folder-sheet {
+  filter: drop-shadow(0 0.4px 0.6px rgba(0, 0, 0, 0.28));
+}
+
+@keyframes folder-contents-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes folder-contents-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+/* Iconos propios de programas y lanzadores: sin marco de foto, a su tamaño
+   (un icono de 32 px no se estira en la vista de iconos grandes). */
+.thumb--icon {
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+}
+
+.folder--medium .thumb {
+  border-radius: 1px;
+}
+
+/* Lo cortado se ve atenuado hasta que se pega. */
+.is-cut .file-icon,
+.is-cut .thumb,
+.is-cut .cell-text,
+.is-cut .tile-name {
+  opacity: 0.45;
+}
+
+.rename-input {
+  min-width: 0;
+  width: 100%;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  outline: none;
+}
+
+.tile .rename-input {
+  text-align: center;
+}
+
+/* Rectángulo de selección: tenue, sigue al puntero sin retraso y se desvanece al soltar. */
+.marquee {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border-radius: 3px;
+  will-change: transform;
+  transition: opacity 120ms var(--ease-out);
+}
+
+.marquee[hidden] {
+  display: none;
+}
+
+.marquee.is-leaving {
+  opacity: 0;
+}
+
+:root[data-theme="dark"] .marquee {
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+/* ==========================================================================
+   Inicio y Este equipo
+   ========================================================================== */
+
+.page {
+  flex: 1;
+  overflow: auto;
+  padding: 16px 24px 24px;
+}
+
+.page-section + .page-section {
+  margin-top: 24px;
+}
+
+.page-heading {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.page-message {
+  color: var(--text-secondary);
+}
+
+.place-grid,
+.drive-grid {
+  display: grid;
+  gap: 6px;
+}
+
+.place-grid {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+
+.drive-grid {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+.place-tile,
+.drive-tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  text-align: left;
+  min-width: 0;
+}
+
+.place-tile:hover,
+.drive-tile:hover {
+  background: var(--row-hover);
+}
+
+.place-tile:focus,
+.drive-tile:focus {
+  background: var(--selection);
+}
+
+/* Icono propio de cada ubicación: fondo suave del color y símbolo en el color pleno. */
+.place-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 10px;
+  font-size: 24px;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+}
+
+:root[data-theme="dark"] .place-badge {
+  color: color-mix(in srgb, var(--tone) 55%, white);
+  background: color-mix(in srgb, var(--tone) 26%, transparent);
+}
+
+.place-text,
+.drive-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.place-name,
+.drive-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.place-sub,
+.drive-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.drive-icon {
+  display: inline-flex;
+  font-size: 40px;
+  color: var(--text-secondary);
+  flex: none;
+}
+
+.drive-text {
+  flex: 1;
+}
+
+.drive-meter {
+  display: block;
+  height: 6px;
+  margin: 3px 0 1px;
+  border-radius: 3px;
+  background: var(--stroke);
+  overflow: hidden;
+}
+
+.drive-meter-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent-meter);
+  border-radius: 3px;
+}
+
+.drive-meter-fill.is-critical {
+  background: var(--critical);
+}
+
+/* ==========================================================================
+   Barra de estado
+   ========================================================================== */
+
+.statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 8px 0 14px;
+  background: var(--surface);
+  border-top: 1px solid var(--stroke-subtle);
+  font-size: 12px;
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+.statusbar-info {
+  display: flex;
+  gap: 18px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.statusbar-notice {
+  color: var(--critical);
+}
+
+.statusbar-views {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+
+/* ==========================================================================
+   Menús contextuales y avisos
+   ========================================================================== */
+
+.menu {
+  position: fixed;
+  z-index: 100;
+  min-width: 220px;
+  max-width: 340px;
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: var(--radius-surface);
+  background: var(--flyout);
+  border: 1px solid var(--stroke);
+  box-shadow: var(--shadow-flyout);
+  animation: menu-in 140ms var(--ease-out);
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.menu-item:hover:not([aria-disabled="true"]),
+.menu-item:focus-visible {
+  background: var(--fill-hover);
+  outline: none;
+}
+
+.menu-check {
+  display: inline-flex;
+  width: 16px;
+  flex: none;
+  color: var(--accent);
+}
+
+.menu-icon {
+  display: inline-flex;
+  width: 16px;
+  font-size: 16px;
+  flex: none;
+}
+
+.menu-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menu-shortcut {
+  margin-left: 24px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+/* Barra de acciones rápidas arriba del menú contextual, como en Windows 11. */
+.menu-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 2px 2px 4px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--stroke);
+}
+
+.menu-action {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 36px;
+  border-radius: var(--radius-control);
+  font-size: 18px;
+  color: var(--text-primary);
+  transition: background-color 100ms ease;
+}
+
+.menu-action:hover:not([aria-disabled="true"]),
+.menu-action:focus-visible,
+.menu-action.is-open {
+  background: var(--fill-hover);
+  outline: none;
+}
+
+.menu-action[aria-disabled="true"] {
+  color: var(--text-disabled);
+}
+
+/* Elemento cuyo submenú está abierto. */
+.menu-item.is-open {
+  background: var(--fill-hover);
+}
+
+.menu-chevron {
+  margin-left: 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  flex: none;
+}
+
+.menu-app-icon {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.menu-separator {
+  height: 1px;
+  margin: 4px -4px;
+  background: var(--stroke);
+}
+
+.menu-header {
+  padding: 6px 10px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--status-height) + 12px);
+  z-index: 110;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 6px 10px 12px;
+  border-radius: var(--radius-surface);
+  background: var(--flyout);
+  border: 1px solid var(--stroke);
+  box-shadow: var(--shadow-flyout);
+  pointer-events: auto;
+  animation: toast-in 200ms var(--ease-out);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.toast-icon {
+  display: inline-flex;
+  font-size: 20px;
+  color: var(--accent);
+  flex: none;
+}
+
+.toast--error .toast-icon {
+  color: var(--critical);
+}
+
+.toast-message {
+  flex: 1;
+  padding-top: 1px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.toast-close {
+  width: 28px;
+  height: 24px;
+}
+
+/* ==========================================================================
+   Ventanas estrechas: nada se pierde, solo se compacta
+   ========================================================================== */
+
+@media (max-width: 900px) {
+  .command-label {
+    display: none;
+  }
+  .command {
+    padding: 0 8px;
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --sidebar-width: 52px;
+  }
+  .sidebar-label,
+  .sidebar-expander {
+    display: none;
+  }
+  .sidebar-item {
+    justify-content: center;
+    padding-inline: 0 !important;
+  }
+  .searchbox {
+    width: 150px;
+  }
+}
+
+/* Lo que responde al teclado cambia al instante: animar cada pulsación de flecha estorba. */
+:root[data-input="keyboard"] :is(.row, .tile, .place-tile, .drive-tile, .sidebar-item, .menu-item, .sidebar-chevron) {
+  transition: none;
+}
+
+/* Duración cero y no «animation: none»: quitar la animación y volver a ponerla
+   la reinicia, y la carpeta entera parpadearía al pasar del teclado al ratón. */
+:root[data-input="keyboard"] :is(.folder, .tile-name-full) {
+  animation-duration: 0s;
+}
+
+/* Movimiento reducido: se quitan los desplazamientos y escalados; los
+   fundidos que ayudan a entender un cambio se quedan. */
+@media (prefers-reduced-motion: reduce) {
+  .menu,
+  .dialog,
+  .toast {
+    animation-name: appear;
+  }
+  .tile-name-full {
+    animation: none;
+  }
+  .sidebar-chevron {
+    transition: none;
+  }
+  .progress::after,
+  .transfer-bar.is-indeterminate > span {
+    animation-duration: 2.4s;
+  }
+}
+
+/* ==========================================================================
+   Diálogos
+   ========================================================================== */
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.3);
+  animation: fade-in 120ms ease-out;
+}
+
+.dialog {
+  width: min(460px, 100%);
+  border-radius: var(--radius-surface);
+  background: var(--flyout);
+  border: 1px solid var(--stroke);
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+  animation: dialog-in 180ms var(--ease-out);
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.dialog-body {
+  display: flex;
+  gap: 14px;
+  padding: 22px 24px 20px;
+}
+
+.dialog-icon {
+  font-size: 24px;
+  color: #c19c00;
+  flex: none;
+  margin-top: 2px;
+}
+
+.dialog-title {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.dialog-message p {
+  margin: 0 0 8px;
+}
+
+.dialog-list {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 24px;
+  background: var(--layer);
+  border-top: 1px solid var(--stroke-subtle);
+}
+
+/* «Propiedades de Windows…» a la izquierda, separado de Cerrar. */
+.properties-native {
+  margin-right: auto;
+}
+
+.dialog-actions .button {
+  min-width: 96px;
+}
+
+/* ==========================================================================
+   Progreso de copias y movimientos
+   ========================================================================== */
+
+.toasts-slot {
+  display: contents;
+}
+
+/* Las operaciones rápidas terminan antes de que la tarjeta llegue a verse. */
+.transfer {
+  align-items: center;
+  opacity: 0;
+  animation: fade-in 1ms linear 400ms forwards;
+}
+
+.transfer--error {
+  animation: none;
+  opacity: 1;
+}
+
+.transfer-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.transfer-title {
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.transfer-bar {
+  position: relative;
+  height: 4px;
+  margin: 8px 0 6px;
+  border-radius: 2px;
+  background: var(--stroke);
+  overflow: hidden;
+}
+
+.transfer-bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 160ms linear;
+}
+
+.transfer-bar.is-indeterminate > span {
+  width: 30%;
+  animation: progress-slide 1.1s ease-in-out infinite;
+}
+
+.transfer--error .transfer-bar > span {
+  background: var(--critical);
+}
+
+.transfer-status,
+.transfer-current {
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.transfer--error .transfer-status {
+  color: var(--critical);
+  white-space: normal;
+}
+
+.transfer-cancel {
+  height: 28px;
+  padding: 0 12px;
+  flex: none;
+}
+
+/* ==========================================================================
+   Propiedades
+   ========================================================================== */
+
+.properties {
+  width: min(480px, 100%);
+}
+
+.properties-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 22px 24px 14px;
+  border-bottom: 1px solid var(--stroke-subtle);
+}
+
+.properties-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.properties-list {
+  margin: 0;
+  padding: 10px 24px 16px;
+  max-height: min(60vh, 460px);
+  overflow-y: auto;
+}
+
+.properties-row {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.properties-row + .properties-row {
+  border-top: 1px solid var(--stroke-subtle);
+}
+
+.properties-row dt {
+  color: var(--text-secondary);
+}
+
+.properties-row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.properties-error {
+  margin: 0;
+  padding: 0 24px 12px;
+  color: var(--critical);
+}
+
+/* ==========================================================================
+   Favoritos (Inicio)
+   ========================================================================== */
+
+.favorite-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.favorite-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: 12px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  text-align: left;
+  transition: background-color 100ms ease;
+}
+
+.favorite-row:hover {
+  background: var(--row-hover);
+}
+
+.favorite-row:focus {
+  background: var(--selection);
+}
+
+.favorite-name,
+.favorite-location {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.favorite-location {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  .favorite-row {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+  .favorite-location {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   Elegir otra aplicación
+   ========================================================================== */
+
+.open-with {
+  width: min(460px, 100%);
+}
+
+.open-with-head {
+  padding: 22px 24px 12px;
+}
+
+.open-with-head .dialog-title {
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+
+.open-with-search {
+  width: 100%;
+  margin: 0;
+}
+
+.open-with-list {
+  height: min(46vh, 340px);
+  overflow-y: auto;
+  padding: 0 16px 8px;
+}
+
+.open-with-app {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  transition: background-color 100ms ease;
+}
+
+.open-with-app:hover {
+  background: var(--row-hover);
+}
+
+.open-with-app.is-selected {
+  background: var(--selection);
+}
+
+.open-with-icon {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  object-fit: contain;
+  font-size: 24px;
+  color: var(--text-secondary);
+}
+
+.open-with-empty {
+  margin: 16px 10px;
+  color: var(--text-secondary);
+}
+
+.open-with-always {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 24px 14px;
+  border-top: 1px solid var(--stroke-subtle);
+}
+
+.open-with-always input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent-fill);
+}
+
+.button:disabled {
+  opacity: 0.5;
+}
+
+.open-with-browse {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+}
+
+/* ==========================================================================
+   Añadir al archivo (WinRAR)
+   ========================================================================== */
+
+.add-archive {
+  width: min(440px, 100%);
+}
+
+.add-archive-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.add-archive-body .dialog-title {
+  margin: 0;
+}
+
+.add-archive-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.add-archive-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-primary);
+}
+
+.add-archive-name .rename-input {
+  height: 32px;
+}
+
+.add-archive-ext {
+  color: var(--text-secondary);
+}
+
+.add-archive-formats {
+  display: flex;
+  gap: 20px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-control);
+}
+
+.add-archive-formats legend {
+  padding: 0 4px;
+  color: var(--text-secondary);
+}
+
+.add-archive-formats label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.add-archive-formats input {
+  accent-color: var(--accent-fill);
+}
+
+/* ==========================================================================
+   Opciones (apariencia): modo y color de la luz
+   ========================================================================== */
+
+.options {
+  width: min(600px, 100%);
+}
+
+.options-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 16px 4px 24px;
+}
+
+.options-head .dialog-title {
+  margin: 0;
+}
+
+.options-close {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+}
+
+.options-close:hover {
+  background: var(--fill-hover);
+  color: var(--text-primary);
+}
+
+.options-body {
+  padding: 6px 24px 18px;
+}
+
+/* Boreal: los títulos de sección en la fuente de consola, pequeños y suaves. */
+.options-section {
+  margin: 10px 0 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.options-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--stroke-subtle);
+}
+
+.options-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.options-label span {
+  font-weight: 600;
+}
+
+.options-label small {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.segmented {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--layer);
+  border: 1px solid var(--stroke);
+}
+
+.segmented-item {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 4px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+
+.segmented-item:hover {
+  color: var(--text-primary);
+}
+
+.segmented-item[aria-checked="true"] {
+  background: var(--surface);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+:root[data-theme="dark"] .segmented-item[aria-checked="true"] {
+  background: var(--stroke);
+}
+
+.segmented-item:focus-visible,
+.swatch:focus-visible,
+.options-close:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.options-detail {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0 4px;
+}
+
+.options-detail--custom {
+  flex-wrap: wrap;
+}
+
+.options-note {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--text-primary) 14%, transparent);
+  flex: none;
+  transition: transform 120ms var(--ease-out);
+}
+
+.swatch:hover {
+  transform: scale(1.08);
+}
+
+/* El color elegido lleva un anillo de tinta con un hueco del fondo. */
+.swatch[aria-checked="true"] {
+  box-shadow: 0 0 0 2px var(--flyout), 0 0 0 4px var(--text-primary);
+}
+
+.swatch--sample {
+  width: 22px;
+  height: 22px;
+}
+
+.swatch--sample:hover {
+  transform: none;
+}
+
+.options-hex {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.options-input {
+  width: 104px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--control-stroke);
+  border-bottom-color: var(--control-stroke-bottom);
+  background: var(--control-fill);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  text-transform: uppercase;
+}
+
+.options-input:focus {
+  outline: none;
+  border-color: var(--focus-ring);
+}
+
+.options-input[aria-invalid="true"] {
+  border-color: var(--critical);
+}
+
+.options-picker {
+  width: 32px;
+  height: 30px;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--control-stroke);
+  background: var(--control-fill);
+}
+
+.options-error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
+  color: var(--critical);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .segmented-item,
+  .swatch {
+    transition: none;
+  }
+}

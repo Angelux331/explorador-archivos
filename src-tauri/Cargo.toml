@@ -1,0 +1,85 @@
+[package]
+name = "explorador-archivos"
+version = "0.1.0"
+description = "Explorador de archivos inspirado en Windows 11 para Windows y Linux"
+authors = []
+edition = "2024"
+
+[lib]
+# El sufijo `_lib` evita un conflicto de nombres entre lib y bin en Windows:
+# https://github.com/rust-lang/cargo/issues/8519
+name = "explorador_archivos_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-opener = "2"
+# Recuerda tamaño, posición y si la ventana estaba maximizada.
+tauri-plugin-window-state = "2"
+# Selector nativo de archivos y carpetas («Extraer ficheros…», «Buscar otra aplicación…»).
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+# Carpetas conocidas: KnownFolders en Windows, xdg-user-dirs en Linux.
+dirs = "7"
+# Unidades montadas con capacidad y espacio libre.
+sysinfo = { version = "0.40", default-features = false, features = ["disk"] }
+# canonicalize sin el prefijo \\?\ en Windows.
+dunce = "1"
+# Papelera real: freedesktop.org en Linux, Papelera de reciclaje en Windows.
+trash = "5"
+# Miniaturas: URI y MD5 según la especificación de freedesktop, tipo MIME por
+# extensión, lectura de metadatos PNG y decodificación de imágenes de reserva.
+url = "2"
+md5 = "0.8"
+png = "0.18"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
+# Comprimidos: ZIP en Rust puro; RAR con la biblioteca oficial UnRAR de RARLAB
+# (compilada desde el código fuente que trae el crate; solo extrae, no crea RAR).
+zip = { version = "9", default-features = false, features = ["deflate", "bzip2", "lzma"] }
+unrar = "0.5"
+
+# Linux: tipo MIME por extensión (generadores de miniaturas y «Abrir con»).
+[target.'cfg(target_os = "linux")'.dependencies]
+mime_guess = "2"
+# Portapapeles de archivos (X11 y Wayland). Es la versión de GTK que ya usa Tauri.
+gtk = "0.19"
+
+# Windows: el Shell da las miniaturas (vídeo, PDF, Office…) y los iconos de los
+# programas, «Abrir con», el fondo de pantalla, Compartir y el portapapeles. Es la misma versión
+# que ya usa Tauri, así que no añade otra copia del crate.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_System_Com",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
+  "Win32_System_Ole",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
+  "Win32_UI_WindowsAndMessaging",
+  "ApplicationModel_DataTransfer",
+  "Foundation",
+  "Foundation_Collections",
+  "Storage",
+  "Storage_Streams",
+] }
+# IIterable (la lista de archivos que recibe Compartir); ya la trae el crate windows.
+windows-collections = "0.3"
+
+# Las dependencias se compilan optimizadas también en desarrollo: decodificar
+# imágenes sin optimizar es decenas de veces más lento.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

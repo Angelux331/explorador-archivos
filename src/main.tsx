@@ -52,5 +52,15 @@ async function revealWindow() {
 }
 
 if (isTauri()) {
-  requestAnimationFrame(() => requestAnimationFrame(() => void revealWindow()));
+  let revealed = false;
+  const reveal = () => {
+    if (revealed) return;
+    revealed = true;
+    void revealWindow();
+  };
+  requestAnimationFrame(() => requestAnimationFrame(reveal));
+  // WebKitGTK (Linux) no ejecuta requestAnimationFrame mientras la ventana está
+  // oculta, y nace oculta: sin esto la ventana solo aparecía por el temporizador
+  // de seguridad de 3 s del lado de Rust.
+  if (/Linux/.test(navigator.userAgent) && document.visibilityState !== "visible") setTimeout(reveal, 60);
 }

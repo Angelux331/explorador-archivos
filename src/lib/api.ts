@@ -52,6 +52,12 @@ export const api = {
   /** Color de acento del sistema (#rrggbb) o null: Windows (DWM) o el escritorio de Linux. */
   systemAccent: () => call<string | null>("system_accent"),
   listDir: (path: string) => call<DirListing>("list_dir", { path }),
+  /** Vigila la carpeta abierta (o deja de vigilar con null): avisa con onFolderChanged / onFolderGone. */
+  watchFolder: (path: string | null) => call<void>("watch_folder", { path }),
+  /** Arrastre del sistema con estos archivos (el botón sigue pulsado). */
+  startDrag: (paths: string[]) => call<void>("start_drag", { paths }),
+  /** Al soltar en `destination`: mover o copiar, según Ctrl/Mayús y la unidad. */
+  dropMode: (sources: string[], destination: string) => call<"copy" | "move">("drop_mode", { sources, destination }),
   resolvePath: (input: string) => call<ResolvedPath>("resolve_path", { input }),
   knownFolders: () => call<KnownFolder[]>("known_folders"),
   listDrives: () => call<Drive[]>("list_drives"),
@@ -101,7 +107,13 @@ export const api = {
   openWithProgram: (program: string, paths: string[]) => call<void>("open_with_program", { program, paths }),
 };
 
-/** Una carpeta cambió por una aplicación externa (p. ej. el Gestor de archivadores al terminar). */
+/** La carpeta vigilada ya no existe (se borró, se movió o se desconectó la unidad). */
+export function onFolderGone(handler: (path: string) => void): Promise<UnlistenFn> {
+  if (!runtimeAvailable) return Promise.resolve(() => {});
+  return listen<string>("folder-gone", (e) => handler(e.payload));
+}
+
+/** Una carpeta cambió por una aplicación externa: el visor, el Explorador de Windows, el Gestor de archivadores… */
 export function onFolderChanged(handler: (path: string) => void): Promise<UnlistenFn> {
   if (!runtimeAvailable) return Promise.resolve(() => {});
   return listen<string>("folder-changed", (e) => handler(e.payload));

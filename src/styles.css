@@ -222,12 +222,16 @@ input {
    ========================================================================== */
 
 .app {
-  overflow: hidden;
+  /* «clip» y no «hidden»: nada puede desplazar la ventana entera (ni un arrastre
+     ni el autodesplazamiento de Chromium). */
+  overflow: clip;
   background: var(--mica);
   border-radius: var(--radius-surface);
   border: 1px solid var(--window-stroke);
   display: grid;
   grid-template-rows: var(--tab-height) auto minmax(0, 1fr) var(--status-height);
+  /* Una ruta muy larga no puede ensanchar la ventana: se recorta dentro de su barra. */
+  grid-template-columns: minmax(0, 1fr);
   height: 100%;
 }
 
@@ -915,6 +919,14 @@ input {
 .row.is-selected:hover,
 .tile.is-selected:hover {
   background: var(--selection-hover);
+}
+
+/* Carpeta sobre la que se soltaría lo que se está arrastrando. */
+.row.is-drop-target,
+.tile.is-drop-target,
+.sidebar-item.is-drop-target {
+  background: var(--selection-hover);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .details-body:focus-visible,
@@ -2240,5 +2252,123 @@ input {
   .segmented-item,
   .swatch {
     transition: none;
+  }
+}
+/* --- Arrastrar elementos dentro de la ventana -------------------------------
+   Lo que sigue al ratón es la miniatura grande (o el icono) de los primeros
+   elementos, en montón si son varios, con su número. Los de origen se atenúan. */
+:root.is-dragging-items {
+  user-select: none;
+}
+
+:root.is-dragging-items,
+:root.is-dragging-items * {
+  cursor: default !important;
+}
+
+.is-drag-source {
+  opacity: 0.45;
+}
+
+.drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1000;
+  pointer-events: none;
+  will-change: transform;
+  contain: layout style;
+}
+
+.drag-ghost-pile {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  opacity: 0.92;
+  animation: drag-ghost-in 140ms var(--ease-out);
+}
+
+@keyframes drag-ghost-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+/* Cada capa del montón: la de delante recta, las de detrás giradas y más pequeñas. */
+.drag-ghost-layer {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  transform: rotate(calc(var(--depth) * -6deg)) translate(calc(var(--depth) * -6px), calc(var(--depth) * -4px))
+    scale(calc(1 - var(--depth) * 0.08));
+}
+
+.drag-ghost-thumb {
+  max-width: 120px;
+  max-height: 120px;
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+  border: 2px solid var(--surface);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35), 0 0 1px rgba(0, 0, 0, 0.5);
+  object-fit: contain;
+}
+
+.drag-ghost-icon {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.35));
+}
+
+.drag-ghost-icon > svg,
+.drag-ghost-icon > img {
+  width: 96px !important;
+  height: 96px !important;
+  max-width: none;
+  max-height: none;
+  opacity: 1;
+}
+
+.drag-ghost-badge,
+.drag-ghost-copy {
+  position: absolute;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.drag-ghost-badge {
+  top: -4px;
+  right: -4px;
+  background: var(--accent);
+  color: var(--surface);
+}
+
+/* Ctrl: se copiará. */
+.drag-ghost-copy {
+  bottom: -4px;
+  left: -4px;
+  display: none;
+  background: var(--surface);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+
+.drag-ghost.is-copy .drag-ghost-copy {
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drag-ghost-pile {
+    animation: none;
   }
 }

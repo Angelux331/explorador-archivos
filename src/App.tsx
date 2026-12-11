@@ -48,7 +48,8 @@ import { ToastProvider, useNotify } from "./components/Toasts";
 import { Transfers } from "./components/Transfers";
 import { closeWindow, setWindowTitle } from "./components/WindowControls";
 import { useDirectory } from "./hooks/useDirectory";
-import { api, assetUrl, errorMessage, onFolderChanged } from "./lib/api";
+import { api, assetUrl, errorMessage, onFolderChanged, onFolderGone, runtimeAvailable } from "./lib/api";
+import { getCurrentWebview, type DragDropEvent as DragDropPayload } from "@tauri-apps/api/webview";
 import { pluralize } from "./lib/format";
 import {
   archiveRoot,
@@ -58,6 +59,7 @@ import {
   isArchiveLocation,
   isVirtual,
   parentLocation,
+  parentPath,
   parseArchiveLocation,
   splitArchivePath,
   THIS_PC,
@@ -438,6 +440,300 @@ function Explorer() {
       if (disposed) fn();
       else unlisten = fn;
     });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
+  // Vigilar la carpeta abierta: si otra app la cambia (borrar una foto en el
+  // visor, una descarga que termina…), llega «folder-changed» y se relee.
+  // Dentro de un comprimido no hay nada que vigilar.
+  useEffect(() => {
+    if (!runtimeAvailable) return;
+    void api.watchFolder(folderPath && !isArchiveLocation(folderPath) ? folderPath : null).catch(() => {});
+  }, [folderPath]);
+
+  // Al volver a la ventana se relee también: red de seguridad para las unidades
+  // de red o USB, donde el sistema no siempre avisa de los cambios.
+  const onWindowFocus = useEffectEvent(() => {
+    if (folderPath && !isArchiveLocation(folderPath)) reloadListing();
+  });
+  useEffect(() => {
+    const onFocus = () => onWindowFocus();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
+
+  // La carpeta abierta desapareció: en vez de una lista vacía, la de arriba.
+  const onOpenFolderGone = useEffectEvent((path: string) => {
+    if (path !== folderPath) return;
+    notify(`«${labelFor(path)}» ya no existe. Se muestra la carpeta que la contenía.`);
+    goUp();
+  });
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    onFolderGone((path) => onOpenFolderGone(path)).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
+  // --- Arrastrar y soltar ---------------------------------------------------
+  // Dentro de la ventana el arrastre es propio: una tarjeta con la miniatura
+  // sigue al ratón, la carpeta de destino se ilumina y al soltar se mueve (Ctrl
+  // copia, Esc cancela). Si el ratón sale de la ventana pasa al arrastre del
+  // sistema, para soltar en otra aplicación. Lo que llega de otras aplicaciones
+  // lo entrega Tauri (evento de arrastrar y soltar) con sus rutas.
+
+  /** Carpeta en la que caería lo soltado en ese punto (píxeles CSS). */
+  const dropTargetAt = (x: number, y: number): { path: string; element: HTMLElement | null } | null => {
+    // Puede ser un trozo del icono (SVG), no solo HTML: vale toda la carpeta.
+    const hit = document.elementFromPoint(x, y);
+    if (!hit) return null;
+    const place = hit.closest<HTMLElement>("[data-drop-path]");
+    if (place?.dataset.dropPath) return { path: place.dataset.dropPath, element: place };
+    if (readOnly || !folderPath) return null;
+    const folder = hit.closest<HTMLElement>('[role="option"][data-dir]');
+    if (folder?.dataset.path) return { path: folder.dataset.path, element: folder };
+    if (hit.closest('[role="listbox"], .folder-empty')) return { path: folderPath, element: null };
+    return null;
+  };
+
+  /** ¿Se puede soltar `sources` en `destination`? (null si sí; si no, el motivo). */
+  const dropProblem = (sources: string[], destination: string): "self" | "same" | null => {
+    // Rutas comparadas como el sistema: sin barra final y, en Windows, sin mayúsculas.
+    const norm = (p: string) => (p.includes("\\") ? p.toLowerCase() : p).replace(/[\\/]+$/, "");
+    const inside = (child: string, parent: string) => {
+      const c = norm(child);
+      const q = norm(parent);
+      return c === q || c.startsWith(`${q}\\`) || c.startsWith(`${q}/`);
+    };
+    if (sources.some((source) => inside(destination, source))) return "self";
+    // Soltar en la carpeta en la que ya están no hace nada (como en el Explorador).
+    if (sources.every((source) => norm(parentPath(source) ?? "") === norm(destination))) return "same";
+    return null;
+  };
+
+  const highlighted = useRef<HTMLElement | null>(null);
+  const highlight = (element: HTMLElement | null) => {
+    if (highlighted.current === element) return;
+    highlighted.current?.classList.remove("is-drop-target");
+    element?.classList.add("is-drop-target");
+    highlighted.current = element;
+  };
+
+  const dragOut = (paths: string[], at: Point) => {
+    if (readOnly) {
+      notify("Para sacar elementos de un archivo comprimido, cópialos y pégalos donde quieras.");
+      return;
+    }
+    dragInside(paths, at);
+  };
+
+  const dragInside = (paths: string[], at: Point) => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const rowOf = (path: string) => document.querySelector<HTMLElement>(`[role="option"][data-path="${CSS.escape(path)}"]`);
+    const sources = paths.map(rowOf).filter((row): row is HTMLElement => row !== null);
+    const origin = sources[0]?.getBoundingClientRect() ?? null;
+
+    // Lo que se arrastra: la miniatura grande (o el icono) de los primeros,
+    // en montón si son varios, con el número de elementos. Sin texto.
+    const ghost = document.createElement("div");
+    ghost.className = "drag-ghost";
+    const pile = document.createElement("div");
+    pile.className = "drag-ghost-pile";
+    const visual = (row: HTMLElement): HTMLElement | null => {
+      const thumb = row.querySelector<HTMLImageElement>("img.thumb.is-loaded:not(.thumb--icon)");
+      if (thumb) {
+        const img = document.createElement("img");
+        img.className = "drag-ghost-thumb";
+        img.src = thumb.src;
+        img.alt = "";
+        img.draggable = false;
+        return img;
+      }
+      const icon = row.querySelector("svg, img.thumb");
+      if (!icon) return null;
+      const box = document.createElement("span");
+      box.className = "drag-ghost-icon";
+      box.append(icon.cloneNode(true));
+      return box;
+    };
+    sources
+      .slice(0, 3)
+      .reverse()
+      .forEach((row, k, all) => {
+        const layer = visual(row);
+        if (!layer) return;
+        const depth = String(all.length - 1 - k);
+        layer.classList.add("drag-ghost-layer");
+        layer.style.setProperty("--depth", depth);
+        pile.append(layer);
+        // Sin miniatura cargada en la vista (Detalles, o aún no visible): se pide y
+        // sustituye al icono en cuanto llega.
+        if (layer.tagName !== "IMG" && row.dataset.dir === undefined && row.dataset.path) {
+          void api
+            .thumbnail(row.dataset.path)
+            .then((file) => {
+              if (!file || !layer.isConnected) return;
+              const img = document.createElement("img");
+              img.className = "drag-ghost-thumb drag-ghost-layer";
+              img.style.setProperty("--depth", depth);
+              img.alt = "";
+              img.draggable = false;
+              img.onload = () => layer.replaceWith(img);
+              img.src = assetUrl(file);
+            })
+            .catch(() => {});
+        }
+      });
+    if (paths.length > 1) {
+      const badge = document.createElement("span");
+      badge.className = "drag-ghost-badge num";
+      badge.textContent = String(paths.length);
+      pile.append(badge);
+    }
+    const plus = document.createElement("span");
+    plus.className = "drag-ghost-copy";
+    plus.textContent = "+";
+    pile.append(plus);
+    ghost.append(pile);
+    document.body.append(ghost);
+    document.documentElement.classList.add("is-dragging-items");
+    sources.forEach((row) => row.classList.add("is-drag-source"));
+
+    let x = at.x;
+    let y = at.y;
+    let copy = false;
+    let target: { path: string; element: HTMLElement | null } | null = null;
+    const place = () => {
+      ghost.style.transform = `translate3d(${x + 8}px, ${y + 8}px, 0)`;
+    };
+    const update = () => {
+      const hit = dropTargetAt(x, y);
+      // El fondo de la carpeta en la que ya están, o una carpeta que se arrastra, no son destino.
+      target = hit && dropProblem(paths, hit.path) === null ? hit : null;
+      highlight(target?.element ?? null);
+      ghost.classList.toggle("has-target", target !== null);
+      ghost.classList.toggle("is-copy", copy);
+    };
+    // Un solo repintado por fotograma, por muy rápido que se mueva el ratón.
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        place();
+        update();
+      });
+    };
+
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      window.removeEventListener("mousemove", onMove, true);
+      window.removeEventListener("mouseup", onUp, true);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keyup", onKey, true);
+      window.removeEventListener("blur", cancel);
+      highlight(null);
+      sources.forEach((row) => row.classList.remove("is-drag-source"));
+      document.documentElement.classList.remove("is-dragging-items");
+    };
+    /** La tarjeta se va hacia `rect` (la carpeta, o de vuelta a su sitio) y desaparece. */
+    const flyTo = (rect: DOMRect | null, shrink: number) => {
+      if (reduce || !rect) return ghost.remove();
+      const half = pile.offsetWidth / 2;
+      const to = `translate3d(${rect.left + rect.width / 2 - half}px, ${rect.top + rect.height / 2 - half}px, 0) scale(${shrink})`;
+      ghost.animate([{ transform: ghost.style.transform, opacity: 1 }, { transform: to, opacity: 0 }], {
+        duration: shrink < 1 ? 200 : 240,
+        easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+        fill: "forwards",
+      }).onfinish = () => ghost.remove();
+    };
+    const cancel = () => {
+      stop();
+      flyTo(origin, 1);
+    };
+
+    const onMove = (e: globalThis.MouseEvent) => {
+      if ((e.buttons & 1) === 0) return cancel();
+      x = e.clientX;
+      y = e.clientY;
+      copy = e.ctrlKey;
+      if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) {
+        // Fuera de la ventana: sigue el arrastre del sistema (otra aplicación).
+        stop();
+        ghost.remove();
+        void api.startDrag(paths).catch((err) => notify(errorMessage(err), "error"));
+        return;
+      }
+      schedule();
+    };
+    const onUp = (e: globalThis.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      x = e.clientX;
+      y = e.clientY;
+      copy = e.ctrlKey;
+      update();
+      const done = target;
+      stop();
+      if (!done) return flyTo(origin, 1);
+      flyTo(done.element?.getBoundingClientRect() ?? null, 0.25);
+      void fileOps.transfer(paths, done.path, copy ? "copy" : "move");
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && e.type === "keydown") {
+        e.preventDefault();
+        e.stopPropagation();
+        return cancel();
+      }
+      if (e.key === "Control") {
+        copy = e.type === "keydown";
+        schedule();
+      }
+    };
+    window.addEventListener("mousemove", onMove, true);
+    window.addEventListener("mouseup", onUp, true);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("keyup", onKey, true);
+    window.addEventListener("blur", cancel);
+    place();
+    update();
+  };
+
+  const onDragDrop = useEffectEvent(async (event: DragDropPayload) => {
+    if (event.type === "leave") return highlight(null);
+    const ratio = window.devicePixelRatio || 1;
+    const target = dropTargetAt(event.position.x / ratio, event.position.y / ratio);
+    if (event.type !== "drop") return highlight(target?.element ?? null);
+    highlight(null);
+    if (!target || event.paths.length === 0) return;
+    const sources = event.paths;
+    const problem = dropProblem(sources, target.path);
+    if (problem === "self") notify("No se puede soltar una carpeta dentro de sí misma.", "error");
+    if (problem) return;
+    const mode = await api.dropMode(sources, target.path).catch(() => "copy" as const);
+    await fileOps.transfer(sources, target.path, mode);
+  });
+  useEffect(() => {
+    if (!runtimeAvailable) return;
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    getCurrentWebview()
+      .onDragDropEvent((e) => void onDragDrop(e.payload))
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
     return () => {
       disposed = true;
       unlisten?.();
@@ -1044,6 +1340,7 @@ function Explorer() {
         onRenameCommit={commitRename}
         onRenameCancel={() => setRenaming(null)}
         cutPaths={cutPaths}
+        onDragOut={dragOut}
       />
     );
   }

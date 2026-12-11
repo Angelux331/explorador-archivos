@@ -29,6 +29,8 @@ interface FileOpsValue {
   canPaste: boolean;
   /** Pega el portapapeles en `destination`, preguntando si hay conflictos. */
   paste: (destination: string) => Promise<void>;
+  /** Copia o mueve `sources` a `destination` (al soltar un arrastre), preguntando si hay conflictos. */
+  transfer: (sources: string[], destination: string, mode: "copy" | "move") => Promise<void>;
   /** «Extraer todo»: el comprimido entero a una carpeta nueva a su lado. */
   extractAll: (archive: string) => Promise<void>;
   /** «Extraer aquí»: el contenido va directamente a `destination`, preguntando si hay conflictos. */
@@ -267,6 +269,21 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
     [ask],
   );
 
+  const transfer = useCallback(
+    async (sources: string[], destination: string, mode: "copy" | "move") => {
+      if (sources.length === 0) return;
+      try {
+        const conflict = await askConflict(sources, destination);
+        if (!conflict) return;
+        const jobId = await api.startTransfer({ sources, destination, mode, conflict });
+        if (!finished.current.has(jobId)) upsert(jobId, (t) => ({ ...t, mode, destination, count: sources.length }));
+      } catch (e) {
+        notify(errorMessage(e), "error");
+      }
+    },
+    [askConflict, notify, upsert],
+  );
+
   const extractHere = useCallback(
     async (archive: string, destination: string) => {
       try {
@@ -328,6 +345,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
       setClipboard,
       canPaste: clipboard !== null || systemHasFiles,
       paste,
+      transfer,
       extractAll,
       extractHere,
       extractInto,
@@ -337,7 +355,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
       dismissTransfer,
       onTransferFinished,
     }),
-    [clipboard, setClipboard, systemHasFiles, paste, extractAll, extractHere, extractInto, compress, transfers, cancelTransfer, dismissTransfer, onTransferFinished],
+    [clipboard, setClipboard, systemHasFiles, paste, transfer, extractAll, extractHere, extractInto, compress, transfers, cancelTransfer, dismissTransfer, onTransferFinished],
   );
 
   return <FileOpsContext.Provider value={value}>{children}</FileOpsContext.Provider>;

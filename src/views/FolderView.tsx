@@ -63,6 +63,8 @@ interface FolderViewProps {
   onRenameCancel: () => void;
   /** Elementos cortados: se ven atenuados hasta que se pegan. */
   cutPaths: ReadonlySet<string>;
+  /** Se empezaron a arrastrar estos elementos (en el orden de la vista) desde `at`. */
+  onDragOut: (paths: string[], at: Point) => void;
 }
 
 /** Manejadores estables compartidos por todas las filas, para que `memo` funcione. */
@@ -89,6 +91,33 @@ const COLUMNS: SortKey[] = ["name", "modified", "type", "size"];
 const THUMB_FADE_MS = 180;
 const TYPE_AHEAD_RESET_MS = 800;
 
+/** Píxeles que hay que mover el ratón con el botón pulsado para que sea un arrastre. */
+const DRAG_THRESHOLD = 5;
+
+/**
+ * Tras pulsar sobre un elemento: si el ratón se mueve con el botón pulsado es un
+ * arrastre (`onDrag`); si se suelta sin moverse, un clic (`onClick`).
+ */
+function watchDrag(down: MouseEvent, onClick: () => void, onDrag: (at: Point) => void) {
+  const { clientX: x, clientY: y } = down;
+  const stop = () => {
+    window.removeEventListener("mousemove", move);
+    window.removeEventListener("mouseup", up);
+  };
+  const move = (e: globalThis.MouseEvent) => {
+    if ((e.buttons & 1) === 0) return stop();
+    if (Math.hypot(e.clientX - x, e.clientY - y) < DRAG_THRESHOLD) return;
+    stop();
+    onDrag({ x: e.clientX, y: e.clientY });
+  };
+  const up = () => {
+    stop();
+    onClick();
+  };
+  window.addEventListener("mousemove", move);
+  window.addEventListener("mouseup", up);
+}
+
 function tooltip(entry: Entry): string {
   const lines = [`Tipo: ${typeInfo(entry).description}`];
   if (entry.size !== null) lines.push(`Tamaño: ${formatSizeColumn(entry.size)}`);
@@ -109,6 +138,7 @@ function commonAttributes(props: ItemProps) {
     "aria-selected": props.selected,
     "data-index": index,
     "data-path": entry.path,
+    "data-dir": entry.isDir || undefined,
     title: props.renaming ? undefined : tooltip(entry),
     onMouseDown: (e: MouseEvent) => handlers.mouseDown(e, entry),
     onDoubleClick: handlers.doubleClick,
@@ -214,7 +244,23 @@ export function FolderView(props: FolderViewProps) {
           return;
         }
         if (e.button !== 0) return;
-        p.onSelection(clickSelect(sel, all, entry.path, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }));
+        const mods = { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey };
+        // Pulsar sobre algo ya seleccionado no deshace la selección todavía: puede
+        // ser el comienzo de un arrastre de todo lo seleccionado (como en el Explorador).
+        const keep = !mods.ctrl && !mods.shift && sel.selected.has(entry.path);
+        if (!keep) p.onSelection(clickSelect(sel, all, entry.path, mods));
+        watchDrag(e, () => {
+          if (keep) {
+            const now = latest.current;
+            now.props.onSelection(clickSelect(now.selection, now.paths, entry.path, mods));
+          }
+        }, (at) => {
+          const now = latest.current;
+          const dragged = now.selection.selected.has(entry.path)
+            ? now.paths.filter((path) => now.selection.selected.has(path))
+            : [entry.path];
+          now.props.onDragOut(dragged, at);
+        });
       },
       doubleClick: (e) => {
         if (e.button === 0 && !e.ctrlKey && !e.shiftKey) latest.current.props.onOpenSelection();

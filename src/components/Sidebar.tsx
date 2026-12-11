@@ -7,7 +7,7 @@ import {
   UsbStick20Regular,
 } from "@fluentui/react-icons";
 import { useState, type ReactNode } from "react";
-import { HOME, THIS_PC, type Location } from "../lib/locations";
+import { HOME, THIS_PC, isVirtual, type Location } from "../lib/locations";
 import { KNOWN_FOLDER_LABELS, usePlaces } from "../state/places";
 import { KNOWN_FOLDER_ICONS } from "./LocationIcon";
 
@@ -28,6 +28,7 @@ export function Sidebar({ location, onNavigate, onOpenInNewTab }: SidebarProps) 
       icon={icon}
       indent={indent}
       active={location === target}
+      dropPath={isVirtual(target) ? undefined : target}
       onClick={() => onNavigate(target)}
       onMiddleClick={() => onOpenInNewTab(target)}
     />
@@ -82,9 +83,11 @@ interface SidebarItemProps {
   title?: string;
   onClick?: () => void;
   onMiddleClick?: () => void;
+  /** Carpeta en la que se puede soltar lo que se arrastra. */
+  dropPath?: string;
 }
 
-function SidebarItem({ label, icon, indent = 0, active, disabled, title, onClick, onMiddleClick }: SidebarItemProps) {
+function SidebarItem({ label, icon, indent = 0, active, disabled, title, onClick, onMiddleClick, dropPath }: SidebarItemProps) {
   return (
     <button
       type="button"
@@ -92,6 +95,7 @@ function SidebarItem({ label, icon, indent = 0, active, disabled, title, onClick
       style={{ paddingInlineStart: 28 + indent * 16 }}
       aria-current={active ? "location" : undefined}
       aria-disabled={disabled || undefined}
+      data-drop-path={disabled ? undefined : dropPath}
       title={title ?? label}
       onClick={() => {
         if (!disabled) onClick?.();

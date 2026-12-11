@@ -16,6 +16,8 @@ mod thumbs;
 mod pe_icon;
 mod transfer;
 mod viewer;
+mod watcher;
+mod dragdrop;
 #[cfg(windows)]
 mod win;
 mod xdg;
@@ -67,6 +69,7 @@ pub fn run() {
         )
         .manage(transfer::Transfers::default())
         .manage(archive::ArchiveCache::default())
+        .manage(watcher::FolderWatcher::default())
         .setup(|app| {
             let cache_root = app.path().app_cache_dir()?;
             app.manage(thumbs::ThumbCache::new(cache_root.join("thumbnails")));
@@ -89,6 +92,9 @@ pub fn run() {
             commands::platform_info,
             commands::system_accent,
             commands::list_dir,
+            commands::watch_folder,
+            dragdrop::start_drag,
+            dragdrop::drop_mode,
             commands::resolve_path,
             commands::known_folders,
             commands::list_drives,

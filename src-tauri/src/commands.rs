@@ -56,6 +56,27 @@ pub async fn list_dir(path: String) -> Result<DirListing, AppError> {
     blocking(move || listing::list_dir(Path::new(&path))).await
 }
 
+/// Vigila la carpeta abierta (o deja de vigilar con `None`). Cuando otra app
+/// cambia algo dentro, avisa con `folder-changed`; si la propia carpeta
+/// desaparece, con `folder-gone`. Los dos llevan la ruta tal como llegó.
+#[tauri::command]
+pub fn watch_folder(app: AppHandle, path: Option<String>) -> Result<(), AppError> {
+    let watcher = app.state::<crate::watcher::FolderWatcher>();
+    let Some(path) = path else { return watcher.watch(None, |_| {}) };
+    let target = PathBuf::from(&path);
+    if !target.is_absolute() {
+        return Err(AppError::InvalidPath(path));
+    }
+    let handle = app.clone();
+    watcher.watch(Some(&target), move |change| {
+        let event = match change {
+            crate::watcher::Change::Changed => "folder-changed",
+            crate::watcher::Change::Gone => "folder-gone",
+        };
+        let _ = handle.emit(event, &path);
+    })
+}
+
 #[tauri::command]
 pub async fn resolve_path(input: String) -> Result<ResolvedPath, AppError> {
     blocking(move || paths::resolve(&input)).await
@@ -162,16 +183,37 @@ pub fn cancel_transfer(state: State<'_, Transfers>, job_id: u64) {
 }
 
 #[tauri::command]
-pub async fn thumbnail(state: State<'_, ThumbCache>, path: String) -> Result<Option<String>, AppError> {
+pub async fn thumbnail(app: AppHandle, state: State<'_, ThumbCache>, path: String) -> Result<Option<String>, AppError> {
     let cache = state.0.clone();
-    blocking(move || thumbs::thumbnail(Path::new(&path), &cache)).await
+    let file = blocking(move || thumbs::thumbnail(Path::new(&path), &cache)).await?;
+    if let Some(file) = &file {
+        allow_asset(&app, file);
+    }
+    Ok(file)
+}
+
+/// El protocolo asset no deja pasar estos archivos con el comodín `**` de la
+/// configuración (en Windows, con la caché en %LOCALAPPDATA%, las miniaturas no
+/// se veían): cada archivo que se entrega a la interfaz se permite uno a uno.
+fn allow_asset(app: &AppHandle, file: &str) {
+    let _ = app.asset_protocol_scope().allow_file(file);
+}
+
+fn allow_app_icons(app: &AppHandle, apps: &[AppInfo]) {
+    for icon in apps.iter().filter_map(|a| a.icon.as_deref()) {
+        allow_asset(app, icon);
+    }
 }
 
 /// Lo que se asoma por una carpeta en las vistas de iconos (miniaturas o una hoja).
 #[tauri::command]
-pub async fn folder_preview(state: State<'_, ThumbCache>, path: String) -> Result<thumbs::FolderPreview, AppError> {
+pub async fn folder_preview(app: AppHandle, state: State<'_, ThumbCache>, path: String) -> Result<thumbs::FolderPreview, AppError> {
     let cache = state.0.clone();
-    blocking(move || thumbs::folder_preview(Path::new(&path), &cache)).await
+    let preview = blocking(move || thumbs::folder_preview(Path::new(&path), &cache)).await?;
+    for file in &preview.thumbnails {
+        allow_asset(&app, file);
+    }
+    Ok(preview)
 }
 
 // --- archivos comprimidos ------------------------------------------------------
@@ -249,8 +291,8 @@ pub async fn capabilities() -> Result<Capabilities, AppError> {
 
 /// Aplicaciones instaladas que pueden abrir todo lo elegido (sin extraer nada).
 #[tauri::command]
-pub async fn open_with_apps(paths: Vec<String>) -> Result<Vec<AppInfo>, AppError> {
-    blocking(move || {
+pub async fn open_with_apps(app: AppHandle, paths: Vec<String>) -> Result<Vec<AppInfo>, AppError> {
+    let apps = blocking(move || {
         let names: Vec<PathBuf> = paths
             .iter()
             .map(|raw| match archive::parse_location(raw) {
@@ -260,7 +302,9 @@ pub async fn open_with_apps(paths: Vec<String>) -> Result<Vec<AppInfo>, AppError
             .collect();
         apps::apps_for(&names)
     })
-    .await
+    .await?;
+    allow_app_icons(&app, &apps);
+    Ok(apps)
 }
 
 #[tauri::command]
@@ -433,8 +477,10 @@ pub async fn start_compress(app: AppHandle, request: CompressRequest) -> Result<
 }
 
 #[tauri::command]
-pub async fn all_apps() -> Result<Vec<AppInfo>, AppError> {
-    blocking(apps::all_apps).await
+pub async fn all_apps(app: AppHandle) -> Result<Vec<AppInfo>, AppError> {
+    let apps = blocking(apps::all_apps).await?;
+    allow_app_icons(&app, &apps);
+    Ok(apps)
 }
 
 #[tauri::command]

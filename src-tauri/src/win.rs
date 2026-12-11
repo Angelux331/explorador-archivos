@@ -331,6 +331,26 @@ pub fn open_with(app_id: &str, paths: &[PathBuf]) -> Result<(), AppError> {
     unsafe { handler.Invoke(&data) }.map_err(|e| AppError::Io(format!("No se pudo abrir con esa aplicación: {}", e.message())))
 }
 
+/// Arrastra los archivos con el arrastre del Shell: la misma miniatura y el mismo
+/// contador que el Explorador, y lo entiende cualquier aplicación. Bloquea hasta
+/// que se suelta; se llama en el hilo de la ventana, que ya tiene OLE iniciado.
+pub fn drag_files(hwnd: isize, paths: &[PathBuf]) -> Result<(), AppError> {
+    use windows::Win32::System::Ole::{DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE, IDropSource};
+    use windows::Win32::UI::Shell::SHDoDragDrop;
+    let data = data_object(paths)?;
+    let effects = DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK;
+    unsafe { SHDoDragDrop(Some(HWND(hwnd as _)), &data, None::<&IDropSource>, effects) }
+        .map(|_| ())
+        .map_err(|e| AppError::Io(e.message()))
+}
+
+/// Ctrl y Mayús, pulsadas ahora mismo (al soltar algo en la ventana).
+pub fn modifier_keys() -> (bool, bool) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_SHIFT};
+    let down = |vk: i32| (unsafe { GetAsyncKeyState(vk) } as u16) & 0x8000 != 0;
+    (down(VK_CONTROL.0 as i32), down(VK_SHIFT.0 as i32))
+}
+
 /// Los archivos como un IDataObject del Shell (lo que reciben los manejadores).
 fn data_object(paths: &[PathBuf]) -> Result<IDataObject, AppError> {
     let pidls: Vec<_> = paths.iter().map(|p| unsafe { ILCreateFromPathW(PCWSTR(wide(p.as_os_str()).as_ptr())) }).collect();

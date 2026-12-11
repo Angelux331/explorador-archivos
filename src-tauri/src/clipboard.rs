@@ -59,7 +59,7 @@ fn same_files(a: &[String], b: &[String]) -> bool {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const GNOME_TARGET: &str = "x-special/gnome-copied-files";
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-const URI_LIST_TARGET: &str = "text/uri-list";
+pub(crate) const URI_LIST_TARGET: &str = "text/uri-list";
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const KDE_CUT_TARGET: &str = "application/x-kde-cutselection";
 
@@ -80,7 +80,7 @@ fn gnome_copied_files(paths: &[PathBuf], cut: bool) -> String {
 
 /// Una URI por línea con fin de línea CRLF (RFC 2483).
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn uri_list(paths: &[PathBuf]) -> String {
+pub(crate) fn uri_list(paths: &[PathBuf]) -> String {
     paths.iter().filter_map(|p| file_uri(p)).map(|uri| uri + "\r\n").collect()
 }
 
